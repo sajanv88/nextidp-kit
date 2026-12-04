@@ -6,7 +6,6 @@ import { AppService } from './app.service.js';
 export class AppController {
   constructor(private readonly appService: AppService) {}
 
-  /** Open: the Docker health check calls it. */
   @Public()
   @Get()
   getHello(): string {

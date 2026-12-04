@@ -59,7 +59,7 @@ The two URIs are compared as strings: a trailing slash or another port means a d
 
 ```sh
 pnpm install
-pnpm --filter @ragapp/contracts build
+pnpm --filter @nextidpkit/contracts build
 pnpm --filter api test:e2e     # against a local test issuer, no Docker needed
 pnpm --filter api test:smoke   # against the running quickstart, with a real token
 ```

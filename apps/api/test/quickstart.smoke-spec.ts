@@ -1,7 +1,4 @@
-// The quickstart, end to end, against the real auth server: `docker compose up` first, then
-// `pnpm --filter api test:smoke`. It does what an MCP client does, with the demo MCP client:
-// a call without a token, the metadata, signing in as the demo user, consent, the code for a
-// token (PKCE, RFC 8707 resource), then the tools.
+// Against the running quickstart (`docker compose up`): the whole flow an MCP client goes through.
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 
@@ -15,7 +12,6 @@ type Demo = {
   password: string;
 };
 
-/** The demo user and client the auth server's container generated on its first start. */
 function demo(): Demo {
   const read = (file: string) =>
     execFileSync(
@@ -65,10 +61,7 @@ let authorizationEndpoint = '';
 let creds: Demo;
 let session: string | undefined;
 
-/**
- * Signs in as the demo user, once: the session cookie a browser would hold. Once only, because
- * the auth server allows 5 password sign-ins a minute from one address (429 after that).
- */
+// Sign in once: the auth server allows 5 password sign-ins a minute per address.
 async function sessionCookie(): Promise<string> {
   if (session) return session;
   const signIn = await fetch(`${issuer}/api/auth/sign-in/email`, {
@@ -84,7 +77,6 @@ async function sessionCookie(): Promise<string> {
   return session;
 }
 
-/** A person's access token for the MCP server, through the whole authorization code flow. */
 async function accessToken(scope: string): Promise<string> {
   const cookie = await sessionCookie();
 
@@ -108,8 +100,7 @@ async function accessToken(scope: string): Promise<string> {
   expect(authorized.status).toBe(302);
   let callback = new URL(authorized.headers.get('location') ?? '', issuer);
 
-  // The consent page the first time; once the person has allowed these scopes, the auth
-  // server remembers it and goes straight back to the client.
+  // Consent is asked once; afterwards the auth server redirects straight back.
   if (callback.origin === issuer) {
     expect(callback.pathname).toBe('/consent');
     const consent = await fetch(`${issuer}/api/auth/oauth2/consent`, {
@@ -160,7 +151,6 @@ describe('the quickstart (docker compose up)', () => {
       MCP.replace(/\/mcp$/, '/.well-known/oauth-protected-resource/mcp'),
     );
 
-    // The metadata names the auth server; its discovery names the endpoints.
     const metadata = (await (await fetch(metadataUrl ?? '')).json()) as {
       resource: string;
       authorization_servers: string[];

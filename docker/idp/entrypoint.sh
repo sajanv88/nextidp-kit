@@ -1,13 +1,10 @@
 #!/bin/sh
-# Starts the quickstart's auth server: migrations, a demo user, a demo MCP client, then
-# `next dev`. Safe to run again: everything is created once and kept in the database and in
-# /state (a volume). `docker compose down -v` starts over.
+# Migrate, seed a demo user and a demo MCP client (once), then run the auth server.
 set -eu
 
 STATE=/state
 SERVER=/idp/apps/auth-server
 
-# A random value, made on the first start and kept in /state: nothing secret is in the repo.
 generated() {
   file="$STATE/$1"
   if [ ! -s "$file" ]; then
@@ -28,15 +25,12 @@ node /idp/packages/db/dist/migrate.mjs
 cd "$SERVER"
 
 echo "idp: seeding the demo user"
-# Its output names the example apps' clients too, with secrets: kept in /state, not the log.
 if ! node dist/seed.mjs >"$STATE/seed.log" 2>&1; then
   cat "$STATE/seed.log" >&2
   exit 1
 fi
 
-# The demo MCP client, for MCP clients that don't register themselves (Claude Code with
-# --client-id, MCP Inspector's "Client ID" field) and for `pnpm smoke`. Its secret is shown
-# once, when it's created, so it's kept in /state.
+# The secret is printed only when the client is created, so keep it in /state.
 if [ ! -s "$STATE/demo-client.env" ]; then
   echo "idp: provisioning the demo MCP client"
   cat >"$STATE/clients.json" <<EOF
@@ -85,5 +79,5 @@ cat <<EOF
 
 EOF
 
-echo "idp: starting the auth server (next dev: the first page takes a while to compile)"
+echo "idp: starting the auth server"
 exec node_modules/.bin/next dev --port 3000 --hostname 0.0.0.0

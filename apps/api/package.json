@@ -28,7 +28,7 @@
     "@nestjs/common": "catalog:",
     "@nestjs/core": "catalog:",
     "@nestjs/platform-express": "catalog:",
-    "@ragapp/contracts": "workspace:*",
+    "@nextidpkit/contracts": "workspace:*",
     "nextidp": "catalog:",
     "reflect-metadata": "catalog:",
     "rxjs": "catalog:",

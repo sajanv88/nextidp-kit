@@ -1,7 +1,4 @@
-// A stand-in for the auth server, for the e2e tests: an RS256 key pair, and a local HTTP server
-// with the two documents nextidp reads to check a JWT access token, OpenID discovery and the
-// JWKS. `mint` signs access tokens the way Next-Identity Server does (RFC 9068: typ at+jwt,
-// iss, aud, sub, client_id, scope, exp), so the tests can also forge the wrong ones.
+// A stand-in auth server: discovery, JWKS, and RFC 9068 access tokens signed like Next-Identity Server's.
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { exportJWK, generateKeyPair, type JWTPayload, SignJWT } from 'jose';
@@ -12,7 +9,6 @@ export type MintOptions = {
   subject?: string;
   typ?: string;
   expiresIn?: string;
-  /** Sign with a key the JWKS doesn't publish. */
   foreignKey?: boolean;
   claims?: JWTPayload;
 };

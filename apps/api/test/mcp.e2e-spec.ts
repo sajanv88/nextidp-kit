@@ -1,6 +1,3 @@
-// The MCP endpoint as an MCP client sees it: refused without a token, with an RFC 6750
-// challenge that points at the protected resource metadata (RFC 9728); refused with a token for
-// another API or without the scopes a tool needs; answered with a good one.
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -18,7 +15,6 @@ let app: INestApplication<App>;
 
 beforeAll(async () => {
   issuer = await startTestIssuer(AUDIENCE);
-  // nextidp reads these on the first request.
   process.env.IDP_ISSUER = issuer.url;
   process.env.IDP_AUDIENCE = AUDIENCE;
   const moduleRef = await Test.createTestingModule({
@@ -34,7 +30,6 @@ afterAll(async () => {
 });
 
 let nextId = 1;
-/** A JSON-RPC call to POST /mcp, as a Streamable HTTP client sends it. */
 function rpc(
   method: string,
   params: Record<string, unknown> = {},
@@ -52,7 +47,6 @@ const listTools = (token?: string) => rpc('tools/list', {}, token);
 const callTool = (name: string, args: Record<string, unknown>, token: string) =>
   rpc('tools/call', { name, arguments: args }, token);
 
-/** The JSON a tool answered with. */
 function toolResult(body: {
   result?: { content?: Array<{ text?: string }> };
 }): unknown {
@@ -86,7 +80,7 @@ describe('POST /mcp', () => {
       },
       await issuer.mint(),
     ).expect(200);
-    expect(res.body.result.serverInfo.name).toBe('nextidp-kit-orders');
+    expect(res.body.result.serverInfo.name).toBe('orders');
   });
 
   it('with a token for another API (wrong audience): 401 invalid_token', async () => {
@@ -178,9 +172,16 @@ describe('GET /.well-known/oauth-protected-resource/mcp', () => {
       authorization_servers: [issuer.url],
       bearer_methods_supported: ['header'],
       scopes_supported: ['orders:read', 'orders:write'],
-      resource_name: 'Orders (nextidp-kit)',
+      resource_name: 'Orders',
     });
     expect(res.headers['access-control-allow-origin']).toBe('*');
+  });
+
+  it('answers a CORS preflight, for MCP clients in a browser', async () => {
+    await request(app.getHttpServer())
+      .options('/.well-known/oauth-protected-resource/mcp')
+      .expect(204)
+      .expect('access-control-allow-origin', '*');
   });
 
   it('answers only for this resource', async () => {

@@ -2,7 +2,7 @@
 #
 # NestJS image for apps/api.
 # Build from the repo root:
-#   docker build -f apps/api/Dockerfile -t ragapp-api .
+#   docker build -f apps/api/Dockerfile -t nextidpkit-api .
 
 # Node, pinned by exact version and multi-arch index digest. Shared by every stage.
 ARG NODE_IMAGE=node:26.13.0-alpine@sha256:8996bb5821d62a8fd9bb27c1cb07462f3fdce6e47d640c6a881ead0b064ce216
@@ -41,7 +41,7 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
 # ---- builder: build contracts and api, then collect api with production deps only ----
 FROM deps AS builder
 COPY . .
-# `pnpm deploy` writes /prod/api with its own node_modules, where @ragapp/contracts is a
+# `pnpm deploy` writes /prod/api with its own node_modules, where @nextidpkit/contracts is a
 # copy (including its dist/) rather than a link into packages/. It isn't --offline: its
 # supply-chain policy check reads package metadata from the registry.
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
@@ -59,7 +59,7 @@ RUN addgroup -S -g 1001 nodejs && adduser -S -u 1001 -G nodejs -H -s /sbin/nolog
 COPY --from=builder /prod/api/package.json ./package.json
 COPY --from=builder /prod/api/node_modules ./node_modules
 COPY --from=builder /prod/api/dist ./dist
-LABEL org.opencontainers.image.title="ragapp-api" \
+LABEL org.opencontainers.image.title="nextidpkit-api" \
       org.opencontainers.image.licenses="UNLICENSED"
 USER 1001:1001
 EXPOSE 3001

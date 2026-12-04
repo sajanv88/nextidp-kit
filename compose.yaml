@@ -1,36 +1,20 @@
-# The quickstart: an MCP server (apps/api, NestJS) protected by Next-Identity Server.
-#
-#   docker compose up --build
-#
-# then point an MCP client at http://mcp.localtest.me:3001/mcp. The auth server prints the demo
-# user, its password and the demo MCP client in its log (`docker compose logs idp`).
-#
-# *.localtest.me resolves to 127.0.0.1 everywhere, so the browser and the MCP client on your
-# machine reach the published ports. Inside the compose network, the same names are aliases of
-# the containers: a token's issuer must be the URL the MCP server checks it against, so both
-# sides use http://auth.localtest.me:3000.
-#
-# For local use only: plain http, generated secrets, the auth server in development mode.
+# Local quickstart: docker compose up --build, then `docker compose logs idp` for the demo login.
+# *.localtest.me resolves to 127.0.0.1; inside the network the same names are container
+# aliases, so the browser and the MCP server agree on the issuer URL.
 
 x-urls:
   issuer: &issuer http://auth.localtest.me:3000
-  # The MCP server's resource URI: OAUTH_RESOURCES on the auth server, IDP_AUDIENCE on the MCP
-  # server. Compared as strings, so the two must be identical (no trailing slash).
+  # Must match OAUTH_RESOURCES exactly.
   mcp-resource: &mcp-resource http://mcp.localtest.me:3001/mcp
 
 services:
   postgres:
-    # Postgres 19, pinned by digest (multi-arch index). Next-Identity Server's own compose file
-    # and CI use 17.
     image: postgres:19.0-alpine3.24@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
     environment:
       POSTGRES_USER: app
       POSTGRES_PASSWORD: app
       POSTGRES_DB: auth-server
-    # No published port: only the auth server uses it.
     volumes:
-      # Since Postgres 18 the image keeps its data in /var/lib/postgresql/<major>/docker, so the
-      # volume is the parent: a later major version can sit beside it for pg_upgrade.
       - pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U app -d auth-server"]
@@ -44,24 +28,15 @@ services:
       NODE_ENV: development
       DATABASE_URL: postgres://app:app@postgres:5432/auth-server
       BETTER_AUTH_URL: *issuer
-      # Emails (sign-up confirmations, magic links) are printed to this container's log.
       EMAIL_PROVIDER: console
       EMAIL_FROM: Auth <no-reply@localtest.me>
-      # MCP Inspector's page, which calls the auth server from the browser.
       TRUSTED_ORIGINS: http://localhost:6274
-      # The MCP server, marked "mcp" for MCP clients, and the scopes its tools need.
       OAUTH_RESOURCES: "http://mcp.localtest.me:3001/mcp mcp"
       OAUTH_API_SCOPES: orders:read,orders:write
-      # MCP clients register themselves (RFC 7591), as Claude Code and MCP Inspector do.
       CLIENT_REGISTRATION: open
-      # Client ID Metadata Documents need an https client_id on a public host: off locally.
-      MCP_CLIENT_HOSTS: ""
-      # The demo MCP client (see docker/idp/entrypoint.sh): Claude Code with
-      # --callback-port 33418, and MCP Inspector.
       MCP_RESOURCE: *mcp-resource
       DEMO_CLIENT_SCOPES: '"orders:read", "orders:write"'
       DEMO_CLIENT_REDIRECT_URIS: '"http://localhost:33418/callback", "http://localhost:6274/oauth/callback", "http://localhost:6274/oauth/callback/debug"'
-      # Optional: DEMO_USER_EMAIL, DEMO_USER_PASSWORD (12+ characters). Generated otherwise.
       DEMO_USER_EMAIL: ${DEMO_USER_EMAIL:-admin@localtest.me}
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-}
     ports:
@@ -72,7 +47,6 @@ services:
     volumes:
       - idp-state:/state
     healthcheck:
-      # Discovery: answers only once the configuration is valid (and, in next dev, compiled).
       test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:3000/.well-known/openid-configuration"]
       interval: 5s
       timeout: 30s
@@ -91,7 +65,7 @@ services:
       PORT: "3001"
       IDP_ISSUER: *issuer
       IDP_AUDIENCE: *mcp-resource
-      # nextidp refuses an http issuer when NODE_ENV is production; the quickstart's is http.
+      # nextidp refuses an http issuer when NODE_ENV is production.
       NODE_ENV: development
     ports:
       - "127.0.0.1:3001:3001"

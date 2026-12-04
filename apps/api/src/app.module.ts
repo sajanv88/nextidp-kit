@@ -8,8 +8,7 @@ import { McpModule } from './mcp/mcp.module.js';
 import { OrdersModule } from './modules/orders/orders.module.js';
 
 @Module({
-  // IdpModule guards every route: a request without a valid token is refused unless the route
-  // is @Public(). The issuer and audience come from IDP_ISSUER and IDP_AUDIENCE.
+  // Every route needs a valid token unless it's @Public().
   imports: [IdpModule.forRoot(idpOptions), OrdersModule, McpModule],
   controllers: [AppController, ResourceMetadataController],
   providers: [AppService],
