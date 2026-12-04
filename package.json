@@ -1,0 +1,11 @@
+{
+  "name": "ragapp",
+  "version": "0.0.1",
+  "private": true,
+  "author": "sajanv88",
+  "packageManager": "pnpm@12.18.0",
+  "scripts": {
+    "build": "pnpm -r build",
+    "dev": "pnpm --filter @ragapp/contracts build && pnpm -r --parallel --stream dev"
+  }
+}

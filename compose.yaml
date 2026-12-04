@@ -1,0 +1,38 @@
+# Runs both images the way they run in production: the browser reaches only web,
+# and web forwards /api/* to api over the compose network.
+#   docker compose up --build
+#   open http://localhost:3000
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      PORT: "3001"
+    # No published port: api is reachable only through web.
+    expose:
+      - "3001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        # Baked into the /api/* rewrite at build time.
+        API_URL: http://api:3001
+    ports:
+      - "3000:3000"
+    read_only: true
+    tmpfs:
+      - /app/apps/web/.next/cache:uid=1001,gid=1001
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
