@@ -154,6 +154,25 @@ describe('POST /mcp', () => {
     expect(toolResult(theirs.body)).toEqual([]);
   });
 
+  it('refuses a batch, so a tool call cannot slip past its scope check', async () => {
+    const token = await issuer.mint({ scope: 'orders:read' });
+    const call = {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: {
+        name: 'create_order',
+        arguments: { productId: 'p-1', quantity: 1 },
+      },
+    };
+    await request(app.getHttpServer())
+      .post('/mcp')
+      .set('accept', 'application/json, text/event-stream')
+      .set('authorization', `Bearer ${token}`)
+      .send([call])
+      .expect(400);
+  });
+
   it('a GET (no stream in a stateless server): 405', async () => {
     await request(app.getHttpServer())
       .get('/mcp')

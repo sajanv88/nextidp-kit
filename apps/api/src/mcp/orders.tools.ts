@@ -3,10 +3,10 @@ import { createOrderSchema } from '@nextidpkit/contracts';
 import { SCOPES } from '../auth/auth.config.js';
 import type { OrdersService } from '../modules/orders/orders.service.js';
 
-export const TOOL_SCOPES: Record<string, string[]> = {
-  list_orders: [SCOPES.read],
-  create_order: [SCOPES.write],
-};
+export const TOOL_SCOPES = new Map<string, string[]>([
+  ['list_orders', [SCOPES.read]],
+  ['create_order', [SCOPES.write]],
+]);
 
 const json = (value: unknown) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(value) }],

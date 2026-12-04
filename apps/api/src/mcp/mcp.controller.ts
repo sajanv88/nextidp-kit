@@ -27,13 +27,18 @@ export class McpController {
   @Post()
   async handle(
     @CurrentToken() token: AccessToken,
-    @Body() body: JsonRpc,
+    @Body() body: JsonRpc | JsonRpc[],
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
+    // MCP has no batches since 2025-06-18; refusing them keeps the scope check below whole.
+    if (Array.isArray(body)) {
+      res.status(400).json({ error: 'batch_not_supported' });
+      return;
+    }
     // A tool that needs more than orders:read gets a 403 asking for it (step-up).
     const tool = body.method === 'tools/call' ? body.params?.name : undefined;
-    const scopes = TOOL_SCOPES[tool ?? ''] ?? [];
+    const scopes = TOOL_SCOPES.get(tool ?? '') ?? [];
     if (!scopes.every((scope) => token.scopes.includes(scope))) {
       const refusal = this.auth.tokenErrorResponse(
         new IdpError(
