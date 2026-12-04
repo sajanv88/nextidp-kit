@@ -11,9 +11,6 @@
 # sides use http://auth.localtest.me:3000.
 #
 # For local use only: plain http, generated secrets, the auth server in development mode.
-#
-# The Next.js front end (apps/web) is not part of the quickstart:
-#   docker compose --profile web up --build
 
 x-urls:
   issuer: &issuer http://auth.localtest.me:3000
@@ -106,26 +103,6 @@ services:
     security_opt: [no-new-privileges:true]
     depends_on:
       idp:
-        condition: service_healthy
-    restart: unless-stopped
-
-  web:
-    profiles: [web]
-    build:
-      context: .
-      dockerfile: apps/web/Dockerfile
-      args:
-        # Baked into the /api/* rewrite at build time.
-        API_URL: http://api:3001
-    ports:
-      - "127.0.0.1:3002:3000"
-    read_only: true
-    tmpfs:
-      - /app/apps/web/.next/cache:uid=1001,gid=1001
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    depends_on:
-      api:
         condition: service_healthy
     restart: unless-stopped
 

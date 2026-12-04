@@ -1,136 +1,81 @@
-# fullstack-template-ts
+# nextidp-kit
 
-A TypeScript full-stack template: a **Next.js** front end and a **NestJS** API in one pnpm monorepo.
+An MCP server protected by [Next-Identity Server](https://github.com/sajanv88/next-identity-server), in one `docker compose up`. MCP clients (Claude Code, MCP Inspector) find the auth server on their own, sign you in, and call the tools with an access token that only this server accepts.
 
-- **One origin for the browser.** The browser only talks to Next.js. Next.js forwards `/api/*` to NestJS, so the app needs no CORS setup, and cookies stay first-party.
-- **Shared request schemas.** `@ragapp/contracts` defines each request and response once, with Zod. NestJS validates request bodies with these schemas, and Next.js uses the same schemas and types.
+- **`apps/api`**: a NestJS MCP server (Streamable HTTP) guarded by [`nextidp/nestjs`](https://www.npmjs.com/package/nextidp). Two tools, `list_orders` (`orders:read`) and `create_order` (`orders:write`), plus the same orders as a REST API.
+- **`compose.yaml`**: Postgres, the auth server, and the MCP server, with a demo user and a demo MCP client created on first start.
 
-Based on the NestJS recipe [Next.js](https://docs.nestjs.com/recipes/nextjs), adapted for pnpm workspaces and catalogs.
+## Quickstart
+
+Requirements: Docker with Compose. Node.js 26 and pnpm 12 only for the tests.
+
+```sh
+docker compose up --build -d
+docker compose logs idp        # the demo user, its password and the demo MCP client
+```
+
+| What | Where |
+| --- | --- |
+| Auth server (issuer) | http://auth.localtest.me:3000 |
+| MCP server | http://mcp.localtest.me:3001/mcp |
+| Its protected resource metadata (RFC 9728) | http://mcp.localtest.me:3001/.well-known/oauth-protected-resource/mcp |
+
+`*.localtest.me` resolves to 127.0.0.1, so no hosts file is needed. Then add the server to an MCP client:
+
+```sh
+claude mcp add --transport http orders http://mcp.localtest.me:3001/mcp
+```
+
+The first call gets a 401 that names the metadata; the client registers itself with the auth server, opens the browser to sign in, and asks you to allow `orders:read`.
+
+`docker compose down -v` removes everything, the demo user and client included; the next start makes new ones.
+
+> The quickstart is for your machine only: plain http, generated secrets, and the auth server in development mode. It builds the auth server from its `v1.3.2` tag, because the published image (`ghcr.io/sajanv88/auth-server`) runs in production mode only (https and SMTP required) and has no seed script. Use that image and its Helm chart for a real deployment.
+
+## How the MCP server is protected
+
+| File | What it does |
+| --- | --- |
+| [`apps/api/src/app.module.ts`](apps/api/src/app.module.ts) | `IdpModule.forRoot()`: every route needs a valid bearer token unless it's `@Public()`. |
+| [`apps/api/src/auth/auth.config.ts`](apps/api/src/auth/auth.config.ts) | The scopes, and `resourceMetadata`, which makes every 401 and 403 name the metadata. |
+| [`apps/api/src/auth/resource-metadata.controller.ts`](apps/api/src/auth/resource-metadata.controller.ts) | Serves `/.well-known/oauth-protected-resource/mcp` (`nextidp/nestjs` has no route for it). |
+| [`apps/api/src/mcp/mcp.controller.ts`](apps/api/src/mcp/mcp.controller.ts) | `POST /mcp`, `@Scopes("orders:read")`; a tool that needs more scopes gets a 403 asking for them. |
+| [`apps/api/src/mcp/orders.tools.ts`](apps/api/src/mcp/orders.tools.ts) | The tools and the scopes each one needs. |
+| [`apps/api/src/app.setup.ts`](apps/api/src/app.setup.ts) | Keeps `/mcp` and the metadata out of the `api` prefix. |
+
+The MCP server needs two settings, and the auth server must list the same URI:
+
+| MCP server (`apps/api`) | Auth server | Quickstart value |
+| --- | --- | --- |
+| `IDP_ISSUER` | `BETTER_AUTH_URL` | `http://auth.localtest.me:3000` |
+| `IDP_AUDIENCE` | `OAUTH_RESOURCES` (with `mcp` after the URI) | `http://mcp.localtest.me:3001/mcp` |
+| the scopes in `auth.config.ts` | `OAUTH_API_SCOPES` | `orders:read,orders:write` |
+
+The two URIs are compared as strings: a trailing slash or another port means a different API, and every token is refused with 401.
+
+`nextidp` refuses an `http` issuer when `NODE_ENV=production`, so the quickstart runs the MCP server with `NODE_ENV=development`.
+
+## Tests
+
+```sh
+pnpm install
+pnpm --filter @ragapp/contracts build
+pnpm --filter api test:e2e     # against a local test issuer, no Docker needed
+pnpm --filter api test:smoke   # against the running quickstart, with a real token
+```
+
+The e2e suite checks every refusal an MCP client can get: no token (401 naming the metadata), a token for another API, an expired or foreign one (401), a missing scope (403). The smoke suite signs in as the demo user, consents, exchanges the code for a token (PKCE, RFC 8707 `resource`) and calls the tools.
 
 ## Layout
 
 ```
-apps/
-  web/          Next.js 16 (App Router). The entry point for the browser.
-  api/          NestJS 12. Every route is under /api.
-packages/
-  contracts/    @ragapp/contracts: Zod schemas and inferred types, compiled to dist/
-pnpm-workspace.yaml   workspace packages, dependency catalog, allowed build scripts
+apps/api/            the MCP server (NestJS 12)
+packages/contracts/  Zod schemas shared by the tools and the REST API
+docker/idp/          the quickstart's auth server image and entrypoint
+compose.yaml         the quickstart
 ```
 
-## How a request flows
-
-```
-browser ──► web (:3000) ──/api/*──► api (:3001)
-              │ pages, RSC              │ StandardSchemaValidationPipe
-              └── @ragapp/contracts ────┘ validates against the same schema
-```
-
-- `apps/web/next.config.ts` has a **fallback rewrite**: a request to `/api/:path*` that no Next.js route matches goes to `${API_URL}/api/:path*`. Cookies, raw bodies, server-sent events and WebSockets pass through unchanged.
-- The proxy accepts bodies up to `100mb` and waits up to `120s` for a response (`experimental.proxyClientMaxBodySize` and `experimental.proxyTimeout`). Raise these if, for example, a language model takes longer to start responding.
-- `apps/api/src/main.ts` sets the global prefix `api` and registers `StandardSchemaValidationPipe` for every route. A controller names its schema directly:
-
-```ts
-import { createOrderSchema, type CreateOrderInput } from '@ragapp/contracts';
-
-@Post()
-create(@Body({ schema: createOrderSchema }) input: CreateOrderInput) { … }
-```
-
-## Requirements
-
-- Node.js 26
-- pnpm 12. The root `package.json` sets `packageManager` to `pnpm@12.18.0`, and pnpm switches to that version automatically.
-
-## Getting started
-
-```sh
-pnpm install
-echo "API_URL=http://localhost:3001" > apps/web/.env.local
-pnpm dev
-```
-
-Open http://localhost:3000. A request to `/api/...` reaches NestJS on port 3001.
-
-## Scripts (run from the repo root)
-
-| Command      | What it does                                                                                     |
-| ------------ | ------------------------------------------------------------------------------------------------ |
-| `pnpm dev`   | Builds `contracts` once, then runs `tsc --watch`, `nest start --watch` and `next dev` together.  |
-| `pnpm build` | Builds every package in dependency order: `contracts`, then `api` and `web`.                    |
-
-To run a script in one package, use `pnpm --filter <name> <script>`, for example `pnpm --filter api test`.
-
-> `nest start --watch` only watches the API's own source. After you change `contracts`, restart the API.
-
-## Environment variables
-
-| Variable  | Used by | Notes                                                                                     |
-| --------- | ------- | ----------------------------------------------------------------------------------------- |
-| `API_URL` | web     | Where `/api/*` is forwarded. Set it at `next build` time as well as at runtime.          |
-| `PORT`    | api     | The port NestJS listens on. Defaults to `3001`.                                           |
-
-## Docker
-
-Each app has its own image, and `compose.yaml` runs both. Like the dev setup, the browser reaches only `web`, and `web` forwards `/api/*` to `api` over the compose network. `api` publishes no port of its own.
-
-```sh
-docker compose up --build
-# open http://localhost:3000
-```
-
-To build one image on its own, run `docker build` from the repo root:
-
-```sh
-docker build -f apps/web/Dockerfile --build-arg API_URL=http://api:3001 -t ragapp-web .
-docker build -f apps/api/Dockerfile -t ragapp-api .
-```
-
-| Image      | Contents                                                      | Port |
-| ---------- | ------------------------------------------------------------- | ---- |
-| ragapp-web | The Next.js standalone server (`output: "standalone"`), `.next/static` and `public` | 3000 |
-| ragapp-api | `dist/` and production `node_modules`, made by `pnpm deploy`. `@ragapp/contracts` is copied in, not linked. | 3001 |
-
-- **`API_URL` is a build argument of the web image.** Next.js resolves the `/api/*` rewrite at build time, so you must rebuild the web image to point it at a different API.
-- **Both images run as uid 1001 and work with a read-only root filesystem.** The web image needs one writable path, `/app/apps/web/.next/cache`. `compose.yaml` mounts a tmpfs there.
-- **Each image has a `HEALTHCHECK`.** `web` checks `/` and `api` checks `/api`. Compose starts `web` once `api` is healthy.
-- **The Node image is pinned** by version and digest, and pnpm is downloaded from its GitHub release and verified by SHA-256. When you change `packageManager`, update `PNPM_VERSION` and both checksums in each Dockerfile.
-
-## Shared contracts
-
-`packages/contracts/src/index.ts` exports Zod schemas and their `z.infer` types. Each app depends on the package through the workspace, not through npm:
-
-```json
-"@ragapp/contracts": "workspace:*"
-```
-
-The package is ESM and compiles to `dist/`, so it must be built before the apps. `pnpm dev` and `pnpm build` do this for you.
-
-To add a contract, export the schema and its type from `src/index.ts`. Then use the schema in a Nest controller (`@Body({ schema })`) and the type in the web app.
-
-## Dependencies: the pnpm catalog
-
-Every external version is set once, in `pnpm-workspace.yaml`:
-
-```yaml
-catalog:
-  next: 16.4.6
-  zod: ^4.0.0
-```
-
-Packages refer to the catalog instead of repeating a version:
-
-```json
-"next": "catalog:"
-```
-
-To add or upgrade a dependency:
-
-1. Add or change its line under `catalog:`.
-2. Reference it as `"catalog:"` in each `package.json` that uses it.
-3. Run `pnpm install`, then commit `pnpm-workspace.yaml`, the changed `package.json` files and `pnpm-lock.yaml` together.
-
-Keep pnpm settings in `pnpm-workspace.yaml`. Don't put them in `.npmrc`, and don't add another `pnpm-workspace.yaml` inside an app: a nested one splits the monorepo.
+Dependency versions live once, in the `catalog` of `pnpm-workspace.yaml`; packages refer to them as `"catalog:"`.
 
 ## Author
 
