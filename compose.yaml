@@ -34,6 +34,7 @@ services:
       OAUTH_RESOURCES: "http://mcp.localtest.me:3001/mcp mcp"
       OAUTH_API_SCOPES: orders:read,orders:write
       CLIENT_REGISTRATION: open
+      MCP_CLIENT_HOSTS: ${MCP_CLIENT_HOSTS:-}
       MCP_RESOURCE: *mcp-resource
       DEMO_CLIENT_SCOPES: '"orders:read", "orders:write"'
       DEMO_CLIENT_REDIRECT_URIS: '"http://localhost:33418/callback", "http://localhost:6274/oauth/callback", "http://localhost:6274/oauth/callback/debug"'
