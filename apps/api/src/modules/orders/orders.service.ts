@@ -1,16 +1,22 @@
-import { Injectable } from "@nestjs/common";
-import { CreateOrderInput, Order } from "@ragapp/contracts";
+import { Injectable } from '@nestjs/common';
+import type { CreateOrderInput, Order } from '@ragapp/contracts';
 
+/** Orders in memory, kept apart per person (the token's subject). Gone on restart. */
 @Injectable()
 export class OrdersService {
-    public findAll(): Order[] {
-        return [];
-    }
-    public create(order: CreateOrderInput): Order {
-        return {
-            id: crypto.randomUUID(),
-            ...order,
-            status: "pending",
-        } satisfies Order;
-    }
+  private readonly byOwner = new Map<string, Order[]>();
+
+  public findAll(owner: string): Order[] {
+    return [...(this.byOwner.get(owner) ?? [])];
+  }
+
+  public create(owner: string, input: CreateOrderInput): Order {
+    const order = {
+      id: crypto.randomUUID(),
+      ...input,
+      status: 'pending',
+    } satisfies Order;
+    this.byOwner.set(owner, [...this.findAll(owner), order]);
+    return order;
+  }
 }
