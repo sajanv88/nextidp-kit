@@ -1,24 +1,114 @@
-# Runs both images the way they run in production: the browser reaches only web,
-# and web forwards /api/* to api over the compose network.
+# The quickstart: an MCP server (apps/api, NestJS) protected by Next-Identity Server.
+#
 #   docker compose up --build
-#   open http://localhost:3000
+#
+# then point an MCP client at http://mcp.localtest.me:3001/mcp. The auth server prints the demo
+# user, its password and the demo MCP client in its log (`docker compose logs idp`).
+#
+# *.localtest.me resolves to 127.0.0.1 everywhere, so the browser and the MCP client on your
+# machine reach the published ports. Inside the compose network, the same names are aliases of
+# the containers: a token's issuer must be the URL the MCP server checks it against, so both
+# sides use http://auth.localtest.me:3000.
+#
+# For local use only: plain http, generated secrets, the auth server in development mode.
+#
+# The Next.js front end (apps/web) is not part of the quickstart:
+#   docker compose --profile web up --build
+
+x-urls:
+  issuer: &issuer http://auth.localtest.me:3000
+  # The MCP server's resource URI: OAUTH_RESOURCES on the auth server, IDP_AUDIENCE on the MCP
+  # server. Compared as strings, so the two must be identical (no trailing slash).
+  mcp-resource: &mcp-resource http://mcp.localtest.me:3001/mcp
 
 services:
+  postgres:
+    # Postgres 17, pinned by digest (multi-arch index): the same image Next-Identity Server's
+    # own compose file and CI use.
+    image: postgres:17.11-alpine3.24@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: auth-server
+    # No published port: only the auth server uses it.
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d auth-server"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  idp:
+    build: docker/idp
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgres://app:app@postgres:5432/auth-server
+      BETTER_AUTH_URL: *issuer
+      # Emails (sign-up confirmations, magic links) are printed to this container's log.
+      EMAIL_PROVIDER: console
+      EMAIL_FROM: Auth <no-reply@localtest.me>
+      # MCP Inspector's page, which calls the auth server from the browser.
+      TRUSTED_ORIGINS: http://localhost:6274
+      # The MCP server, marked "mcp" for MCP clients, and the scopes its tools need.
+      OAUTH_RESOURCES: "http://mcp.localtest.me:3001/mcp mcp"
+      OAUTH_API_SCOPES: orders:read,orders:write
+      # MCP clients register themselves (RFC 7591), as Claude Code and MCP Inspector do.
+      CLIENT_REGISTRATION: open
+      # Client ID Metadata Documents need an https client_id on a public host: off locally.
+      MCP_CLIENT_HOSTS: ""
+      # The demo MCP client (see docker/idp/entrypoint.sh): Claude Code with
+      # --callback-port 33418, and MCP Inspector.
+      MCP_RESOURCE: *mcp-resource
+      DEMO_CLIENT_SCOPES: '"orders:read", "orders:write"'
+      DEMO_CLIENT_REDIRECT_URIS: '"http://localhost:33418/callback", "http://localhost:6274/oauth/callback", "http://localhost:6274/oauth/callback/debug"'
+      # Optional: DEMO_USER_EMAIL, DEMO_USER_PASSWORD (12+ characters). Generated otherwise.
+      DEMO_USER_EMAIL: ${DEMO_USER_EMAIL:-admin@localtest.me}
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-}
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks:
+      default:
+        aliases: [auth.localtest.me]
+    volumes:
+      - idp-state:/state
+    healthcheck:
+      # Discovery: answers only once the configuration is valid (and, in next dev, compiled).
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:3000/.well-known/openid-configuration"]
+      interval: 5s
+      timeout: 30s
+      retries: 10
+      start_period: 300s
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
   api:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
     environment:
       PORT: "3001"
-    # No published port: api is reachable only through web.
-    expose:
-      - "3001"
+      IDP_ISSUER: *issuer
+      IDP_AUDIENCE: *mcp-resource
+      # nextidp refuses an http issuer when NODE_ENV is production; the quickstart's is http.
+      NODE_ENV: development
+    ports:
+      - "127.0.0.1:3001:3001"
+    networks:
+      default:
+        aliases: [mcp.localtest.me]
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    depends_on:
+      idp:
+        condition: service_healthy
     restart: unless-stopped
 
   web:
+    profiles: [web]
     build:
       context: .
       dockerfile: apps/web/Dockerfile
@@ -26,7 +116,7 @@ services:
         # Baked into the /api/* rewrite at build time.
         API_URL: http://api:3001
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3002:3000"
     read_only: true
     tmpfs:
       - /app/apps/web/.next/cache:uid=1001,gid=1001
@@ -36,3 +126,7 @@ services:
       api:
         condition: service_healthy
     restart: unless-stopped
+
+volumes:
+  pgdata:
+  idp-state:
