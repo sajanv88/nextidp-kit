@@ -28,8 +28,8 @@ ENV pnpm_config_store_dir=/pnpm/store \
     NEXT_TELEMETRY_DISABLED=1
 
 ARG IDP_REPO=https://github.com/sajanv88/next-identity-server.git
-ARG IDP_REF=v1.9.0
-ARG IDP_COMMIT=c7a3167f3ab6da4c1f55476786ef65e52732b136
+ARG IDP_REF=v1.9.1
+ARG IDP_COMMIT=fc9dbb3d1775331f1784c2f8fc4967ea93bc52b2
 WORKDIR /idp
 RUN set -eux; \
     git clone --quiet --depth 1 --branch "${IDP_REF}" "${IDP_REPO}" .; \
