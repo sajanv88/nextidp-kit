@@ -5,16 +5,16 @@
 #   docker build -f apps/api/Dockerfile -t nextidpkit-api .
 
 # Node, pinned by exact version and multi-arch index digest. Shared by every stage.
-ARG NODE_IMAGE=node:26.13.0-alpine@sha256:8996bb5821d62a8fd9bb27c1cb07462f3fdce6e47d640c6a881ead0b064ce216
+ARG NODE_IMAGE=node:26.15.1-alpine3.25@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 
 # ---- base: Node + pnpm (release binary, checksum-verified; no npm, no Corepack) ----
 FROM ${NODE_IMAGE} AS base
 # Keep PNPM_VERSION equal to "packageManager" in the root package.json. Checksums are the
 # GitHub release assets pnpm-linux-{x64,arm64}-musl.tar.gz:
 #   gh release view v<version> --repo pnpm/pnpm --json assets
-ARG PNPM_VERSION=12.18.0
-ARG PNPM_SHA256_AMD64=faaed5856527e4f1e8d5e16edf797c6e643cbe1521e3d15e2d791e8295489fb1
-ARG PNPM_SHA256_ARM64=86c80eb744b1ff41ca7400bb1f8ca5fb522b2101da39ac93bd45f3bc652e5cfb
+ARG PNPM_VERSION=12.30.1
+ARG PNPM_SHA256_AMD64=c59267a416546864ad3a7b9497c3d5b012114a7e944570524b15f71a407bd6ff
+ARG PNPM_SHA256_ARM64=b9fb727a2d2c80d114a078b6d9af53b64c789eced10dd948e632128b173cc95b
 ARG TARGETARCH
 RUN set -eux; \
     case "${TARGETARCH}" in \

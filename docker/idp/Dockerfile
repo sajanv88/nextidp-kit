@@ -2,13 +2,13 @@
 # Next-Identity Server for the local quickstart, built from a release tag and run with
 # `next dev`. The published image is production-only (https + SMTP) and has no seed script.
 
-ARG NODE_IMAGE=node:26.13.0-alpine@sha256:8996bb5821d62a8fd9bb27c1cb07462f3fdce6e47d640c6a881ead0b064ce216
+ARG NODE_IMAGE=node:26.15.1-alpine3.25@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 
 FROM ${NODE_IMAGE}
 
-ARG PNPM_VERSION=12.18.0
-ARG PNPM_SHA256_AMD64=faaed5856527e4f1e8d5e16edf797c6e643cbe1521e3d15e2d791e8295489fb1
-ARG PNPM_SHA256_ARM64=86c80eb744b1ff41ca7400bb1f8ca5fb522b2101da39ac93bd45f3bc652e5cfb
+ARG PNPM_VERSION=12.30.1
+ARG PNPM_SHA256_AMD64=c59267a416546864ad3a7b9497c3d5b012114a7e944570524b15f71a407bd6ff
+ARG PNPM_SHA256_ARM64=b9fb727a2d2c80d114a078b6d9af53b64c789eced10dd948e632128b173cc95b
 ARG TARGETARCH
 RUN set -eux; \
     case "${TARGETARCH}" in \
@@ -28,8 +28,8 @@ ENV pnpm_config_store_dir=/pnpm/store \
     NEXT_TELEMETRY_DISABLED=1
 
 ARG IDP_REPO=https://github.com/sajanv88/next-identity-server.git
-ARG IDP_REF=v1.3.2
-ARG IDP_COMMIT=60681fc5ffe2cdeb3c3b604801fe5e70a58f5811
+ARG IDP_REF=v1.9.0
+ARG IDP_COMMIT=c7a3167f3ab6da4c1f55476786ef65e52732b136
 WORKDIR /idp
 RUN set -eux; \
     git clone --quiet --depth 1 --branch "${IDP_REF}" "${IDP_REPO}" .; \

@@ -30,7 +30,7 @@ The first call gets a 401 that names the metadata; the client registers itself w
 
 `docker compose down -v` removes everything, the demo user and client included; the next start makes new ones.
 
-> The quickstart is for your machine only: plain http, generated secrets, and the auth server in development mode. It builds the auth server from its `v1.3.2` tag, because the published image (`ghcr.io/sajanv88/auth-server`) runs in production mode only (https and SMTP required) and has no seed script. Use that image and its Helm chart for a real deployment.
+> The quickstart is for your machine only: plain http, generated secrets, and the auth server in development mode. It builds the auth server from its `v1.9.0` tag, because the published image (`ghcr.io/sajanv88/auth-server`) runs in production mode only (https and SMTP required) and has no seed script. Use that image and its Helm chart for a real deployment.
 
 ## How the MCP server is protected
 
